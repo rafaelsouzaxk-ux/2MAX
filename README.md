@@ -1,43 +1,35 @@
-# NEXUS REBOOT X — ANDROID POCKET MINI (código-fonte)
+# NEXUS REBOOT X — ANDROID POCKET MINI
 
-Launcher gamer cyberpunk (roxo/azul/ciano/magenta). App novo: pacote `com.nexus.rebootx`
-(instala ao lado do tvhome modificado; nenhum código do tvhome foi reaproveitado).
+Projeto Android criado do zero como base nativa de um launcher gamer. Não reutiliza a interface nem o código compilado do `tvhome.apk`.
 
-## STATUS HONESTO
-- Escrito sem Android SDK, Gradle nem aparelho neste ambiente. **NÃO foi compilado nem testado.**
-  Só passou por checagem de sintaxe do Java; podem existir erros de compilação para você me mandar.
-- Sem testes automatizados, sem medição de desempenho, sem teste de launcher padrão em aparelho.
+## Identidade
+- Cartoon cyberpunk futurista, azul-cobalto, ciano, verde-lima e branco.
+- Painéis arredondados, grade voxel desenhada em Canvas e navegação inferior.
+- Nome: NEXUS REBOOT X — ANDROID POCKET MINI.
 
-## Como compilar
-1. Android Studio (Koala+) > Open > esta pasta > Build > Build APK(s). Ou, com Gradle 8.7 e JDK 17:
-   `gradle wrapper && ./gradlew assembleDebug` -> `app/build/outputs/apk/debug/`.
-2. Sem dependências externas (só APIs do Android). minSdk 21, targetSdk 34.
-3. Assine/zipalign como você já faz com o outro app, se usar o APK de release.
+## Módulos implementados nesta base
+- Tela inicial com arte procedural e atalhos.
+- Listagem de aplicativos instalados e abertura por toque.
+- Biblioteca de jogos experimental baseada em nomes de apps.
+- Temas visuais persistindo a seleção.
+- Diagnóstico com bateria, uso de memória do processo, versão Android e tipo de rede.
+- Workflow GitHub Actions para compilar APK debug.
 
-## Instalar como launcher
-Abra o app > CONFIG > "TROCAR LAUNCHER PADRÃO" (abre os ajustes do Android) e escolha NEXUS REBOOT X.
-Para voltar ao normal: a mesma tela, escolhendo o launcher original. Dentro do app,
-"INTERFACE: GAMER/SIMPLES" liga/desliga todos os efeitos.
+## Limites técnicos transparentes
+- A classificação de jogos por nome é heurística e não identifica todos os jogos.
+- O monitor mostra leituras disponíveis à aplicação, não mede FPS real de outros jogos nem temperatura de hardware.
+- Efeitos visuais atuam dentro do launcher; não aplicam shader global ao sistema ou a outros aplicativos.
+- Controles Wi-Fi/Bluetooth/brilho ainda não são alterados diretamente, pois Android restringe essas ações.
+- A imagem de conceito, se presente em `app/src/main/res/drawable-nodpi/nexus_concept.png`, é referência visual; a interface atual é desenhada nativamente.
 
-## Mapa módulo -> arquivo
-| Módulo | Arquivo | Estado |
-|---|---|---|
-| HOME/SHELL/GAMING HUB/SETTINGS | `MainActivity.java` | grade, busca, favoritos, recentes, ocultar, jogos (auto + manual), 4 abas, abrir apps por intent, reação a instalar/remover app |
-| VOXEL (gráficos) | `BgView.java` | céu, sol retrô, skyline em blocos, grade em perspectiva, partículas, vinheta, paralaxe por acelerômetro, redução automática de efeitos |
-| THEMES + STORAGE | `Prefs.java` | 6 perfis com 6 parâmetros reais, persistência, exportar/importar (validado), restaurar |
-| SYSTEM MONITOR | `SystemMonitor.java` | FPS/ms do renderizador, heap, PSS, RAM do sistema, bateria, temp. da bateria, rede, aparelho; "indisponível" quando o Android não informa |
-| Manifesto | `AndroidManifest.xml` | LAUNCHER + HOME, `<queries>` só para apps de launcher (sem QUERY_ALL_PACKAGES), única permissão: ACCESS_NETWORK_STATE |
+## Compilar pelo GitHub
+1. Crie um repositório novo.
+2. Envie todo o conteúdo desta pasta para a raiz do repositório, incluindo `.github`.
+3. Abra Actions e execute **Build NEXUS REBOOT X APK**.
+4. Baixe o artefato `NEXUS-REBOOT-X-debug-apk` após o workflow terminar com sucesso.
 
-## Parcial / pendente (não implementado)
-- WallpaperService animado, shaders OpenGL ES/GLSL (hoje tudo é Canvas), widgets, sons de interface
-- Tema por jogo, ícones 3D por app, coleções personalizadas, reordenar ícones por arrastar
-- Navegação por controle Bluetooth: só o foco padrão do Android (D-pad/teclado) na grade; sem mapeamento próprio
-- Importar/exportar por arquivo (hoje via área de transferência)
-- Modo horizontal: adapta colunas; não há layout próprio de console
-
-## Limites do Android (não é falha do app)
-Launcher comum não altera shaders de outros apps, não faz overclock, não lê CPU/ping de forma confiável.
-O monitor mostra só o que o Android entrega e não inventa números.
-
-## Componentes do tvhome original
-Descartados: todos (UI, classes, ícones, serviço de acessibilidade). Só a ideia de filtro HOME foi mantida.
+## Ambiente
+- Android Gradle Plugin 8.7.3
+- JDK 17
+- compileSdk 35 / minSdk 23
+- Java nativo, sem dependências externas de UI

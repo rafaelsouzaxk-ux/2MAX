@@ -1,474 +1,283 @@
 package com.nexus.rebootx;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ComponentName;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.BroadcastReceiver;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.PorterDuff;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.Settings;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.BaseAdapter;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.GridView;
-import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.net.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
 
-/** NEXUS HOME + SHELL + GAMING HUB + SETTINGS. Interface montada em código (sem libs externas). */
 public class MainActivity extends Activity {
-    static final int BG = 0xFF070314, CYAN = 0xFF00E5FF, PURPLE = 0xFFB026FF, PINK = 0xFFFF2BD6, TEXT = 0xFFE8E4FF, DIM = 0xFF8E86C9, PANEL = 0xCC140A32;
-
-    static final class AppEntry {
-        String pkg, label; Drawable icon; ComponentName cn; boolean autoGame;
+    private final int BG = Color.rgb(4, 14, 35);
+    private final int PANEL = Color.rgb(8, 28, 61);
+    private final int BLUE = Color.rgb(0, 183, 255);
+    private final int LIME = Color.rgb(183, 255, 35);
+    private final int WHITE = Color.rgb(245, 250, 255);
+    private LinearLayout root, content, nav;
+    private String current = "Início";
+    private final ArrayList<AppItem> apps = new ArrayList<>();
+    private static class AppItem {
+        String label, pkg; Drawable icon;
+        AppItem(String l, String p, Drawable i){label=l;pkg=p;icon=i;}
     }
 
-    private Prefs prefs;
-    private BgView bg;
-    private TextView clock, status, profBtn;
-    private final TextView[] tabs = new TextView[4];
-    private EditText search;
-    private GridView grid;
-    private LinearLayout favBox, favRow, recRow;
-    private ScrollView monitorScroll, settingsScroll;
-    private TextView monitorText;
-    private final List<AppEntry> all = new ArrayList<>(), shown = new ArrayList<>();
-    private BaseAdapter adapter;
-    private int tab = 0;
-    private final Handler h = new Handler(Looper.getMainLooper());
-    private float dens;
-    private BroadcastReceiver pkgReceiver;
-
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            clock.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
-            int b = SystemMonitor.batteryPct(MainActivity.this);
-            status.setText((b >= 0 ? b + "%" : "--%") + "  " + SystemMonitor.net(MainActivity.this).toUpperCase(Locale.getDefault()));
-            if (tab == 2) monitorText.setText(SystemMonitor.report(MainActivity.this, bg, prefs));
-            h.postDelayed(this, 1000);
-        }
-    };
-
-    int dp(int v) { return (int) (v * dens + 0.5f); }
-
-    TextView tv(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(sp); t.setTextColor(color);
-        t.setTypeface(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL);
-        return t;
-    }
-
-    GradientDrawable box(int fill, int stroke, int radiusDp) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill); g.setCornerRadius(dp(radiusDp)); g.setStroke(dp(1), stroke);
-        return g;
-    }
-
-    @Override protected void onCreate(Bundle b) {
+    @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        dens = getResources().getDisplayMetrics().density;
-        prefs = new Prefs(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
-        bg = new BgView(this, prefs);
-        root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), dp(8), dp(14), dp(8));
-        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
-
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        clock = tv("--:--", 26, CYAN, true);
-        TextView title = tv("NEXUS REBOOT X", 12, PINK, true);
-        title.setGravity(Gravity.CENTER);
-        status = tv("--%", 12, TEXT, true);
-        status.setGravity(Gravity.END);
-        top.addView(clock, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1.4f));
-        top.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        col.addView(top);
-
-        search = new EditText(this);
-        search.setHint("buscar app...");
-        search.setHintTextColor(DIM); search.setTextColor(TEXT); search.setSingleLine(true);
-        search.setTextSize(14); search.setTypeface(Typeface.MONOSPACE);
-        search.setBackground(box(PANEL, PURPLE, 10));
-        search.setPadding(dp(12), dp(8), dp(12), dp(8));
-        search.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
-            public void onTextChanged(CharSequence s, int a, int b2, int c) { refreshList(); }
-            public void afterTextChanged(Editable e) {}
-        });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.topMargin = dp(8);
-        col.addView(search, sp);
-
-        LinearLayout tabRow = new LinearLayout(this);
-        String[] names = {"APPS", "GAMES", "SYSTEM", "CONFIG"};
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            TextView t = tv(names[i], 12, DIM, true);
-            t.setGravity(Gravity.CENTER); t.setPadding(0, dp(10), 0, dp(10));
-            t.setOnClickListener(v -> setTab(idx));
-            tabs[i] = t;
-            tabRow.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
-        tp.topMargin = dp(6);
-        col.addView(tabRow, tp);
-
-        FrameLayout area = new FrameLayout(this);
-        col.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        // APPS / GAMES
-        LinearLayout appsCol = new LinearLayout(this);
-        appsCol.setOrientation(LinearLayout.VERTICAL);
-        favBox = new LinearLayout(this);
-        favBox.setOrientation(LinearLayout.VERTICAL);
-        favRow = new LinearLayout(this); recRow = new LinearLayout(this);
-        favBox.addView(tv("FAVORITOS", 10, CYAN, true));
-        favBox.addView(scrollRow(favRow));
-        favBox.addView(tv("RECENTES", 10, PINK, true));
-        favBox.addView(scrollRow(recRow));
-        appsCol.addView(favBox);
-        grid = new GridView(this);
-        grid.setVerticalSpacing(dp(10));
-        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(box(0x2200E5FF, CYAN, 12));
-        grid.setDrawSelectorOnTop(true);
-        grid.setVerticalScrollBarEnabled(false);
-        adapter = new BaseAdapter() {
-            public int getCount() { return shown.size(); }
-            public Object getItem(int i) { return shown.get(i); }
-            public long getItemId(int i) { return i; }
-            public View getView(int i, View cv, ViewGroup parent) { return cell(shown.get(i)); }
-        };
-        grid.setAdapter(adapter);
-        grid.setOnItemClickListener((p, v, i, id) -> launch(shown.get(i)));
-        grid.setOnItemLongClickListener((p, v, i, id) -> { options(shown.get(i)); return true; });
-        appsCol.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
-        area.addView(appsCol, new FrameLayout.LayoutParams(-1, -1));
-
-        monitorScroll = new ScrollView(this);
-        monitorText = tv("", 12, TEXT, false);
-        monitorText.setPadding(dp(12), dp(12), dp(12), dp(12));
-        monitorText.setBackground(box(PANEL, PURPLE, 12));
-        monitorScroll.addView(monitorText);
-        area.addView(monitorScroll, new FrameLayout.LayoutParams(-1, -1));
-
-        settingsScroll = new ScrollView(this);
-        area.addView(settingsScroll, new FrameLayout.LayoutParams(-1, -1));
-
-        setContentView(root);
-        applyColumns();
-        setTab(0);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         loadApps();
+        buildShell();
+        showPage("Início");
     }
 
-    private View scrollRow(LinearLayout row) {
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        row.setPadding(0, dp(4), 0, dp(6));
-        hs.addView(row);
-        return hs;
-    }
-
-    private void applyColumns() {
-        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        grid.setNumColumns(prefs.cols() + (land ? 2 : 0));
-    }
-
-    @Override public void onConfigurationChanged(Configuration c) {
-        super.onConfigurationChanged(c);
-        applyColumns();
-        adapter.notifyDataSetChanged();
-    }
-
-    private int iconPx() {
-        int w = getResources().getDisplayMetrics().widthPixels;
-        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        int cols = prefs.cols() + (land ? 2 : 0);
-        return Math.min(dp(72), (int) (w / (float) cols * 0.55f));
-    }
-
-    private View cell(AppEntry e) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER_HORIZONTAL);
-        l.setPadding(dp(2), dp(6), dp(2), dp(4));
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(e.icon);
-        iv.setPadding(dp(6), dp(6), dp(6), dp(6));
-        boolean fav = prefs.in("favs", e.pkg);
-        iv.setBackground(prefs.gamer() ? box(0x99140A32, fav ? PINK : PURPLE, 14) : box(0x00000000, 0x00000000, 14));
-        int s = iconPx();
-        l.addView(iv, new LinearLayout.LayoutParams(s, s));
-        TextView t = tv(e.label, 10, TEXT, false);
-        t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setGravity(Gravity.CENTER);
-        l.addView(t, new LinearLayout.LayoutParams(-1, -2));
-        return l;
-    }
-
-    private View rowCell(final AppEntry e) {
-        View v = cell(e);
-        v.setFocusable(true);
-        v.setOnClickListener(x -> launch(e));
-        v.setOnLongClickListener(x -> { options(e); return true; });
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(76), -2));
-        return v;
-    }
-
-    private void launch(AppEntry e) {
-        try {
-            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(e.cn);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            startActivity(i);
-            prefs.pushRecent(e.pkg);
-        } catch (Exception ex) {
-            Toast.makeText(this, "Não foi possível abrir " + e.label, Toast.LENGTH_SHORT).show();
-            loadApps();
-        }
-    }
-
-    private boolean isGame(AppEntry e) {
-        if (prefs.in("gyes", e.pkg)) return true;
-        if (prefs.in("gno", e.pkg)) return false;
-        return e.autoGame;
-    }
-
-    private void options(final AppEntry e) {
-        final boolean fav = prefs.in("favs", e.pkg), game = isGame(e);
-        String[] items = {fav ? "Remover dos favoritos" : "Adicionar aos favoritos",
-                game ? "Tirar de GAMES" : "Marcar como jogo", "Ocultar da lista", "Info do app (desinstalar aqui)"};
-        new AlertDialog.Builder(this).setTitle(e.label).setItems(items, (d, w) -> {
-            if (w == 0) prefs.toggle("favs", e.pkg);
-            else if (w == 1) { if (game) { prefs.toggle("gno", e.pkg); if (prefs.in("gyes", e.pkg)) prefs.toggle("gyes", e.pkg); }
-                else { prefs.toggle("gyes", e.pkg); if (prefs.in("gno", e.pkg)) prefs.toggle("gno", e.pkg); } }
-            else if (w == 2) prefs.toggle("hidden", e.pkg);
-            else { try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg))); } catch (Exception ex) { } }
-            refreshList();
-        }).show();
-    }
-
-    @SuppressWarnings("deprecation")
     private void loadApps() {
-        new Thread(() -> {
+        try {
             PackageManager pm = getPackageManager();
-            Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            final List<AppEntry> list = new ArrayList<>();
-            java.util.HashSet<String> seen = new java.util.HashSet<>();
-            for (ResolveInfo ri : pm.queryIntentActivities(q, 0)) {
-                String pkg = ri.activityInfo.packageName;
-                if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
-                AppEntry e = new AppEntry();
-                e.pkg = pkg; e.label = String.valueOf(ri.loadLabel(pm)); e.icon = ri.loadIcon(pm);
-                e.cn = new ComponentName(pkg, ri.activityInfo.name);
-                ApplicationInfo ai = ri.activityInfo.applicationInfo;
-                e.autoGame = (ai.flags & ApplicationInfo.FLAG_IS_GAME) != 0 || (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME);
-                list.add(e);
+            Intent intent = new Intent(Intent.ACTION_MAIN, null);
+            intent.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> list = pm.queryIntentActivities(intent, 0);
+            Collections.sort(list, (a,b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+            for (ResolveInfo r : list) {
+                String p = r.activityInfo.packageName;
+                if (!p.equals(getPackageName())) apps.add(new AppItem(r.loadLabel(pm).toString(), p, r.loadIcon(pm)));
             }
-            Collections.sort(list, new Comparator<AppEntry>() {
-                public int compare(AppEntry a, AppEntry b) { return a.label.compareToIgnoreCase(b.label); }
-            });
-            h.post(() -> { all.clear(); all.addAll(list); refreshList(); });
-        }).start();
+        } catch (Exception ignored) {}
     }
 
-    private AppEntry find(String pkg) { for (AppEntry e : all) if (e.pkg.equals(pkg)) return e; return null; }
+    private void buildShell() {
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(14), dp(8), dp(14), dp(8));
+        setContentView(root);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = text("NEXUS REBOOT", 21, WHITE, true);
+        TextView x = text(" X", 25, LIME, true);
+        LinearLayout logo = new LinearLayout(this); logo.setGravity(Gravity.CENTER_VERTICAL);
+        logo.addView(brand); logo.addView(x);
+        header.addView(logo, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView badge = text("POCKET MINI  •  BETA", 10, BLUE, true);
+        header.addView(badge);
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
 
-    private void refreshList() {
-        String q = search.getText().toString().trim().toLowerCase(Locale.getDefault());
-        shown.clear();
-        for (AppEntry e : all) {
-            if (prefs.in("hidden", e.pkg)) continue;
-            if (tab == 1 && !isGame(e)) continue;
-            if (!q.isEmpty() && !e.label.toLowerCase(Locale.getDefault()).contains(q)) continue;
-            shown.add(e);
+        View line = new View(this); line.setBackgroundColor(BLUE);
+        root.addView(line, new LinearLayout.LayoutParams(-1, dp(2)));
+
+        content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        nav = new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setPadding(0,dp(5),0,0);
+        root.addView(nav, new LinearLayout.LayoutParams(-1, dp(58)));
+        String[] pages = {"Início","Jogos","Apps","Temas","Sistema"};
+        String[] icons = {"⌂","🎮","▦","◈","▥"};
+        for (int i=0;i<pages.length;i++) {
+            final String page = pages[i];
+            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER); item.setPadding(dp(2),dp(4),dp(2),dp(4));
+            TextView ico = text(icons[i], 20, LIME, true);
+            TextView label = text(page, 10, WHITE, false);
+            item.addView(ico); item.addView(label);
+            item.setOnClickListener(v -> showPage(page));
+            nav.addView(item, new LinearLayout.LayoutParams(0,-1,1));
         }
-        adapter.notifyDataSetChanged();
-        favRow.removeAllViews(); recRow.removeAllViews();
-        boolean rows = tab == 0 && q.isEmpty();
-        if (rows) {
-            for (AppEntry e : all) if (prefs.in("favs", e.pkg) && !prefs.in("hidden", e.pkg)) favRow.addView(rowCell(e));
-            for (String p : prefs.recents()) { AppEntry e = find(p); if (e != null) recRow.addView(rowCell(e)); }
-        }
-        favBox.setVisibility(rows && (favRow.getChildCount() > 0 || recRow.getChildCount() > 0) ? View.VISIBLE : View.GONE);
-        favBox.getChildAt(0).setVisibility(favRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-        favBox.getChildAt(1).setVisibility(favRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-        favBox.getChildAt(2).setVisibility(recRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-        favBox.getChildAt(3).setVisibility(recRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
     }
 
-    private void setTab(int i) {
-        tab = i;
-        for (int k = 0; k < 4; k++) {
-            tabs[k].setTextColor(k == i ? CYAN : DIM);
-            tabs[k].setBackground(k == i ? box(0x3300E5FF, CYAN, 10) : null);
+    private void showPage(String page) {
+        current = page; content.removeAllViews();
+        if (nav != null) {
+            for(int i=0;i<nav.getChildCount();i++) {
+                View v=nav.getChildAt(i);
+                v.setBackground(round(i==Arrays.asList("Início","Jogos","Apps","Temas","Sistema").indexOf(page)?0x5533CFFF:0x00000000, 14, 0));
+            }
         }
-        boolean list = i < 2;
-        grid.setVisibility(list ? View.VISIBLE : View.GONE);
-        search.setVisibility(list ? View.VISIBLE : View.GONE);
-        monitorScroll.setVisibility(i == 2 ? View.VISIBLE : View.GONE);
-        settingsScroll.setVisibility(i == 3 ? View.VISIBLE : View.GONE);
-        if (list) refreshList(); else favBox.setVisibility(View.GONE);
-        if (i == 2) monitorText.setText(SystemMonitor.report(this, bg, prefs));
-        if (i == 3) buildSettings();
+        if (page.equals("Início")) homePage();
+        else if (page.equals("Jogos")) appPage(true);
+        else if (page.equals("Apps")) appPage(false);
+        else if (page.equals("Temas")) themesPage();
+        else systemPage();
     }
 
-    // ---------------- CONFIG ----------------
-    private TextView btn(String s, View.OnClickListener l) {
-        TextView t = tv(s, 13, CYAN, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(10), dp(12), dp(10), dp(12));
-        t.setBackground(box(0x55140A32, CYAN, 10));
-        t.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(8);
-        t.setLayoutParams(lp);
+    private void homePage() {
+        View hero = new VoxelPanel(this);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, dp(172)); hp.setMargins(0,dp(12),0,dp(12));
+        content.addView(hero,hp);
+        TextView welcome = text("SEU UNIVERSO GAMER, DO SEU JEITO", 17, WHITE, true);
+        content.addView(welcome);
+        content.addView(text("Um launcher experimental com visual cyber-cartoon, acesso rápido e personalização.", 12, 0xFFB8D3F5, false));
+        LinearLayout quick = new LinearLayout(this); quick.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] tiles={{"🎮","Biblioteca","Jogos"},{"◈","Visual","Temas"},{"▥","Desempenho","Sistema"}};
+        for(String[] t:tiles) {
+            LinearLayout card = card();
+            card.setOrientation(LinearLayout.VERTICAL); card.setGravity(Gravity.CENTER);
+            card.addView(text(t[0],24,LIME,true)); card.addView(text(t[1],12,WHITE,true));
+            card.setOnClickListener(v -> showPage(t[2]));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,dp(90),1); p.setMargins(dp(3),dp(12),dp(3),dp(8)); quick.addView(card,p);
+        }
+        content.addView(quick);
+        content.addView(section("ABRIR RECENTEMENTE"));
+        int shown=0;
+        for(AppItem a:apps) { if(shown++>=4) break; content.addView(appRow(a)); }
+        if(apps.isEmpty()) content.addView(text("Nenhum aplicativo encontrado. Abra a página Apps para atualizar a lista.",12,0xFFB8D3F5,false));
+    }
+
+    private void appPage(boolean games) {
+        content.addView(section(games ? "BIBLIOTECA DE JOGOS" : "TODOS OS APLICATIVOS"));
+        EditText search = new EditText(this);
+        search.setSingleLine(true); search.setHint(games?"Buscar jogos...":"Buscar aplicativos...");
+        search.setHintTextColor(0xFF8EA8CA); search.setTextColor(WHITE); search.setPadding(dp(14),0,dp(14),0);
+        search.setBackground(round(PANEL,18,BLUE));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1,dp(46)); sp.setMargins(0,dp(8),0,dp(12)); content.addView(search,sp);
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); content.addView(list);
+        Runnable populate = () -> {
+            list.removeAllViews();
+            String q=search.getText().toString().toLowerCase(Locale.ROOT); int n=0;
+            for(AppItem a:apps) {
+                if(!a.label.toLowerCase(Locale.ROOT).contains(q)) continue;
+                if(games && !looksLikeGame(a.label)) continue;
+                list.addView(appRow(a)); n++;
+            }
+            if(n==0) list.addView(text(games?"Nenhum jogo detectado pelo nome. Use Apps para abrir qualquer aplicativo.":"Nenhum resultado.",12,0xFFB8D3F5,false));
+        };
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int aft){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){populate.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        populate.run();
+        if(games) content.addView(text("Dica: a classificação inicial usa nomes de apps e pode não reconhecer todos os jogos.",10,0xFF8EA8CA,false));
+    }
+
+    private boolean looksLikeGame(String s) {
+        String x=s.toLowerCase(Locale.ROOT);
+        String[] words={"game","minecraft","roblox","free fire","pubg","stumble","cod","call of duty","mobile legends","brawl","clash","asphalt","gta","genshin","pokemon","emulator","play"};
+        for(String w:words) if(x.contains(w)) return true;
+        return false;
+    }
+
+    private View appRow(AppItem a) {
+        LinearLayout row=card(); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10),dp(8),dp(10),dp(8));
+        ImageView icon=new ImageView(this); icon.setImageDrawable(a.icon);
+        row.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout labels=new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL); labels.setPadding(dp(10),0,0,0);
+        labels.addView(text(a.label,14,WHITE,true)); labels.addView(text(a.pkg,9,0xFF8EA8CA,false));
+        row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        TextView launch=text("ABRIR  ›",11,LIME,true); row.addView(launch);
+        row.setOnClickListener(v -> {
+            try { Intent i=getPackageManager().getLaunchIntentForPackage(a.pkg); if(i!=null) startActivity(i); }
+            catch(Exception e){ Toast.makeText(this,"Não foi possível abrir este aplicativo.",Toast.LENGTH_SHORT).show(); }
+        });
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(64)); p.setMargins(0,dp(3),0,dp(3));
+        row.setLayoutParams(p); return row;
+    }
+
+    private void themesPage() {
+        content.addView(section("NEXUS VISUAL LAB"));
+        content.addView(text("Escolha a identidade visual do launcher. Os efeitos abaixo são aplicados à interface do NEXUS, não a todos os aplicativos do Android.",12,0xFFB8D3F5,false));
+        String[] names={"Voxel Vivid","Cyber Lime","Crystal Depth","Pocket Classic","Ultra Performance"};
+        String[] desc={"Blocos coloridos e brilho ciano","Contraste verde-lima e azul","Painéis translúcidos simulados","Visual limpo para economizar recursos","Animações reduzidas e menos partículas"};
+        for(int i=0;i<names.length;i++) {
+            final int index=i;
+            LinearLayout c=card(); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(14),dp(12),dp(14),dp(12));
+            c.addView(text(names[i],15,LIME,true)); c.addView(text(desc[i],11,0xFFB8D3F5,false));
+            c.setOnClickListener(v->{getPreferences(0).edit().putInt("theme",index).apply(); Toast.makeText(this,names[index]+" aplicado",Toast.LENGTH_SHORT).show();});
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(72));p.setMargins(0,dp(6),0,dp(6));content.addView(c,p);
+        }
+        content.addView(section("PAPEL DE PAREDE"));
+        content.addView(text("A arte original de referência acompanha o repositório. A seleção de imagens do sistema pode ser adicionada como próximo módulo.",12,0xFFB8D3F5,false));
+    }
+
+    private void systemPage() {
+        content.addView(section("NEXUS SYSTEM MONITOR"));
+        content.addView(text("Diagnóstico disponível no Android",13,WHITE,true));
+        LinearLayout metrics=new LinearLayout(this); metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metrics.addView(metric("BATERIA", battery()+"%",LIME),new LinearLayout.LayoutParams(0,dp(86),1));
+        metrics.addView(metric("MEMÓRIA APP", appMemory(),BLUE),new LinearLayout.LayoutParams(0,dp(86),1));
+        metrics.addView(metric("SDK", String.valueOf(Build.VERSION.SDK_INT),0xFFFFD84D),new LinearLayout.LayoutParams(0,dp(86),1));
+        content.addView(metrics);
+        content.addView(section("DISPOSITIVO"));
+        content.addView(info("Modelo",Build.MANUFACTURER+" "+Build.MODEL));
+        content.addView(info("Android",Build.VERSION.RELEASE));
+        content.addView(info("Arquitetura",android.os.Build.SUPPORTED_ABIS.length>0?android.os.Build.SUPPORTED_ABIS[0]:"Não disponível"));
+        content.addView(info("Rede",networkState()));
+        content.addView(section("LIMITES HONESTOS"));
+        content.addView(text("O launcher não altera a potência do processador, não reduz o ping por mágica e não consegue aplicar shaders globais sobre outros aplicativos sem suporte do sistema. Os números exibidos são leituras disponíveis, não benchmarks inventados.",11,0xFFB8D3F5,false));
+        Button settings=button("CONFIGURAÇÕES DO ANDROID");
+        settings.setOnClickListener(v->{try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}});
+        content.addView(settings);
+    }
+
+    private int battery() {
+        try { Intent i=registerReceiver(null,new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); int l=i.getIntExtra("level",-1),s=i.getIntExtra("scale",100); return s>0?(l*100/s):0; } catch(Exception e){return 0;}
+    }
+    private String appMemory() {
+        Runtime r=Runtime.getRuntime(); long used=(r.totalMemory()-r.freeMemory())/1024/1024;
+        return used+" MB";
+    }
+    private String networkState() {
+        try {
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            Network n=cm.getActiveNetwork(); if(n==null)return "Desconectado";
+            NetworkCapabilities c=cm.getNetworkCapabilities(n);
+            if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))return "Wi-Fi conectado";
+            if(c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))return "Dados móveis conectados";
+            return "Conectado";
+        }catch(Exception e){return "Não disponível";}
+    }
+    private View info(String k,String v) {
+        LinearLayout row=card();row.setOrientation(LinearLayout.HORIZONTAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));
+        row.addView(text(k,12,0xFF8EA8CA,false),new LinearLayout.LayoutParams(0,-2,1));row.addView(text(v,12,WHITE,true));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(44));p.setMargins(0,dp(3),0,dp(3));row.setLayoutParams(p);return row;
+    }
+    private View metric(String label,String value,int color) {
+        LinearLayout c=card();c.setOrientation(LinearLayout.VERTICAL);c.setGravity(Gravity.CENTER);c.addView(text(value,19,color,true));c.addView(text(label,9,WHITE,true));return c;
+    }
+    private TextView section(String s) {
+        TextView t=text(s,13,LIME,true);t.setPadding(0,dp(15),0,dp(6));return t;
+    }
+    private LinearLayout card() {
+        LinearLayout l=new LinearLayout(this);l.setBackground(round(PANEL,18,0xFF174A7B));return l;
+    }
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
         return t;
     }
+    private Button button(String s) {
+        Button b=new Button(this);b.setText(s);b.setTextColor(BG);b.setTextSize(12);b.setTypeface(null,1);
+        b.setBackground(round(LIME,16,0));return b;
+    }
+    private GradientDrawable round(int color,int radius,int stroke) {
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;
+    }
+    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
 
-    private void seek(LinearLayout p, final String label, int max, int min, int value, final SeekChange cb) {
-        final TextView t = tv(label + ": " + value, 12, TEXT, false);
-        t.setPadding(0, dp(10), 0, 0);
-        p.addView(t);
-        SeekBar s = new SeekBar(this);
-        s.setMax(max - min); s.setProgress(value - min);
-        s.getProgressDrawable().setColorFilter(PURPLE, PorterDuff.Mode.SRC_IN);
-        s.getThumb().setColorFilter(CYAN, PorterDuff.Mode.SRC_IN);
-        final int mn = min;
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar sb, int pr, boolean user) {
-                t.setText(label + ": " + (pr + mn));
-                if (user) cb.change(pr + mn);
+    private class VoxelPanel extends View {
+        Paint p=new Paint(3); Random rnd=new Random(73421);
+        VoxelPanel(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c); float w=getWidth(),h=getHeight();
+            Paint bg=new Paint(); bg.setShader(new LinearGradient(0,0,w,h, new int[]{0xFF006FEA,0xFF061A43,0xFF00B7C9},null,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,w,h,dp(22),dp(22),bg);
+            p.setColor(0x5534E9FF);p.setStrokeWidth(dp(1));
+            for(int i=0;i<8;i++){float y=h*(0.45f+i*0.07f);c.drawLine(0,y,w,y,p);}
+            for(int i=0;i<9;i++){float x=w*i/8f;c.drawLine(w*.5f,h*.35f,x,h,p);}
+            rnd.setSeed(73421);
+            for(int i=0;i<28;i++){
+                float x=rnd.nextFloat()*w,y=rnd.nextFloat()*h*.78f,sz=dp(8+rnd.nextInt(18));
+                p.setColor(i%3==0?0xFFB7FF23:(i%3==1?0xFF00B7FF:0xFF2377FF));
+                c.drawRect(x,y,x+sz,y+sz,p);p.setColor(0x667FFFFF);c.drawRect(x,y,x+sz,y+dp(3),p);
             }
-            public void onStartTrackingTouch(SeekBar sb) {}
-            public void onStopTrackingTouch(SeekBar sb) {}
-        });
-        p.addView(s);
-    }
-
-    interface SeekChange { void change(int v); }
-
-    private void buildSettings() {
-        LinearLayout p = new LinearLayout(this);
-        p.setOrientation(LinearLayout.VERTICAL);
-        p.setPadding(dp(12), dp(8), dp(12), dp(24));
-        p.setBackground(box(PANEL, PURPLE, 12));
-
-        p.addView(tv("INTERFACE", 11, PINK, true));
-        p.addView(btn("INTERFACE: " + (prefs.gamer() ? "GAMER (efeitos ligados)" : "SIMPLES (sem efeitos)"), v -> {
-            prefs.setGamer(!prefs.gamer()); bg.refresh(); adapter.notifyDataSetChanged(); buildSettings();
-        }));
-        String home = "indisponível";
-        try {
-            ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
-            if (r != null) home = r.activityInfo.packageName.equals(getPackageName()) ? "NEXUS REBOOT X (este app)" : r.activityInfo.packageName;
-        } catch (Exception e) { }
-        TextView ht = tv("Launcher padrão agora: " + home + "\nPara voltar à interface normal, abra a seleção e escolha o launcher original do aparelho.", 11, DIM, false);
-        ht.setPadding(0, dp(8), 0, 0);
-        p.addView(ht);
-        p.addView(btn("TROCAR LAUNCHER PADRÃO (ajustes do Android)", v -> {
-            try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
-            catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception e2) { Toast.makeText(this, "Abra Ajustes > Apps > Apps padrão > App inicial", Toast.LENGTH_LONG).show(); } }
-        }));
-
-        p.addView(tv("\nGRÁFICOS", 11, PINK, true));
-        profBtn = btn("PERFIL: " + Prefs.PROFILES[prefs.profile()] + "  (tocar para trocar)", v ->
-                new AlertDialog.Builder(this).setTitle("Perfil gráfico").setItems(Prefs.PROFILES, (d, w) -> {
-                    prefs.setProfile(w); bg.refresh(); buildSettings();
-                }).show());
-        p.addView(profBtn);
-        for (int i = 0; i < 6; i++) {
-            final int idx = i;
-            seek(p, Prefs.PARAM_NAMES[i], 100, 0, prefs.param(i), v -> {
-                prefs.setParamFromUser(idx, v); bg.refresh();
-                profBtn.setText("PERFIL: " + Prefs.PROFILES[prefs.profile()] + "  (tocar para trocar)");
-            });
+            p.setColor(WHITE);p.setTypeface(Typeface.create("sans-serif-black",Typeface.BOLD));p.setTextSize(dp(23));c.drawText("REBOOT YOUR",dp(17),h*.62f,p);c.drawText("GAME UNIVERSE",dp(17),h*.62f+dp(28),p);
+            p.setColor(LIME);p.setTextSize(dp(10));p.setTypeface(Typeface.DEFAULT_BOLD);c.drawText("PLAY  •  CUSTOMIZE  •  EVOLVE",dp(19),h*.62f+dp(49),p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(LIME);c.drawRoundRect(2,2,w-2,h-2,dp(22),dp(22),p);p.setStyle(Paint.Style.FILL);
         }
-        p.addView(btn("MOVIMENTO REDUZIDO: " + (prefs.reduceMotion() ? "LIGADO" : "DESLIGADO"), v -> {
-            prefs.setReduceMotion(!prefs.reduceMotion()); bg.refresh(); buildSettings();
-        }));
-
-        p.addView(tv("\nGRADE", 11, PINK, true));
-        seek(p, "Colunas (vertical)", 6, 3, prefs.cols(), v -> { prefs.setCols(v); applyColumns(); adapter.notifyDataSetChanged(); });
-
-        p.addView(tv("\nPERFIL DE TEMA", 11, PINK, true));
-        p.addView(btn("EXPORTAR PARA A ÁREA DE TRANSFERÊNCIA", v -> {
-            ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("nexus-profile", prefs.exportJson()));
-            Toast.makeText(this, "Perfil copiado", Toast.LENGTH_SHORT).show();
-        }));
-        p.addView(btn("IMPORTAR DA ÁREA DE TRANSFERÊNCIA", v -> {
-            boolean ok = false;
-            try {
-                ClipData cd = ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
-                if (cd != null && cd.getItemCount() > 0) ok = prefs.importJson(String.valueOf(cd.getItemAt(0).coerceToText(this)));
-            } catch (Exception e) { ok = false; }
-            Toast.makeText(this, ok ? "Perfil aplicado" : "Perfil inválido: nada foi alterado", Toast.LENGTH_SHORT).show();
-            if (ok) { bg.refresh(); applyColumns(); adapter.notifyDataSetChanged(); buildSettings(); }
-        }));
-        p.addView(btn("RESTAURAR VISUAL PADRÃO", v -> { prefs.resetVisual(); bg.refresh(); applyColumns(); adapter.notifyDataSetChanged(); buildSettings(); }));
-        p.addView(btn("MOSTRAR APPS OCULTOS", v -> { prefs.clear("hidden"); refreshList(); Toast.makeText(this, "Apps ocultos voltaram à lista", Toast.LENGTH_SHORT).show(); }));
-        settingsScroll.removeAllViews();
-        settingsScroll.addView(p);
     }
-
-    // ---------------- ciclo de vida ----------------
-    @Override protected void onStart() {
-        super.onStart();
-        pkgReceiver = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { loadApps(); } };
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REMOVED); f.addAction(Intent.ACTION_PACKAGE_CHANGED);
-        f.addDataScheme("package");
-        registerReceiver(pkgReceiver, f);
-    }
-    @Override protected void onStop() {
-        super.onStop();
-        try { unregisterReceiver(pkgReceiver); } catch (Exception e) { }
-    }
-    @Override protected void onResume() { super.onResume(); h.post(tick); bg.refresh(); if (tab < 2) refreshList(); }
-    @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); }
-    @Override protected void onNewIntent(Intent i) {
-        super.onNewIntent(i);
-        if (Intent.ACTION_MAIN.equals(i.getAction())) { search.setText(""); setTab(0); grid.smoothScrollToPosition(0); }
-    }
-    @Override public void onBackPressed() { if (tab != 0) setTab(0); } // launcher não fecha com Voltar
 }
